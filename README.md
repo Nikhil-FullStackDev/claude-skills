@@ -10,3 +10,6 @@ Copy the skill folders into `~/.claude/skills/` (Windows: `C:\Users\YOU\.claude\
 
 ## Needs
 Blender 5.x and Python with numpy, scipy, pillow and opencv. Copying motion from a video also needs ffmpeg and torch.
+
+## Licence
+[MIT](LICENSE). The hand model is based on MakeHuman's base mesh (CC0). The licence does not cover characters owned by other people.

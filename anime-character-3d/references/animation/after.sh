@@ -1,0 +1,3 @@
+# after.sh : everything after the solver (fit_raw.npz must exist): legs, arms, rig, checks
+set -e; cp anim/work/fit_raw.npz anim/work/fit.npz; python anim/legpath.py 184 284 > anim/work/path.log; cp anim/work/fit.npz anim/work/fit_before_arms.npz; python anim/armpath.py 184 284 >> anim/work/path.log; grep "foot" anim/work/path.log | cut -c1-500; python -W ignore anim/rig.py > anim/work/rig.log
+python anim/score.py | grep -v per; python -W ignore anim/faults.py | grep "foot\|shin\|chest\|ankle\|backwards"; python anim/motion_check.py | grep "foot.*jerk" | cut -c1-200; python anim/misses.py | head -1; python anim/solecheck.py | tail -1

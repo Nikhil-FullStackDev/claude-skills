@@ -1,0 +1,3 @@
+import bpy,sys,os; a=sys.argv[sys.argv.index('--')+1:]; sys.path.insert(0,a[1]); O=os.path.abspath(a[0]); bpy.context.scene.render.engine='BLENDER_EEVEE'
+bpy.ops.wm.save_as_mainfile(filepath=O+'.blend',compress=True); bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in bpy.data.objects if o.type in('MESH','EMPTY')]
+bpy.ops.export_scene.gltf(filepath=O+'.glb',export_apply=True,use_selection=True,export_yup=True,export_animations=False,export_image_format='JPEG',export_image_quality=92); import unlit; unlit.convert(O+'.glb'); print('TRIS',sum(len(p.vertices)-2 for o in bpy.data.objects if o.type=='MESH' for p in o.data.polygons),'SPARE',[(m.name,m.use_fake_user) for m in bpy.data.materials if m.use_fake_user])

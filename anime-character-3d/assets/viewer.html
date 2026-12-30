@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Character model</title>
+<meta name="claude:search" content="Interactive 3D viewer for a cel-shaded anime character model. Drag to rotate, zoom, jump to front, side, back or face views, switch facial expressions, and toggle ink lines, wireframe or turntable.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d9dce1,#33383f);--floor:light-dark(#c3c7ce,#2a2e34);--ink:light-dark(#1a100d,#f6efe9);--or:#cb5418}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:linear-gradient(var(--bg) 72%,var(--floor));color:var(--ink);font:16px/1.4 "Barlow",system-ui,sans-serif;overflow:hidden;position:relative}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-4px}
+canvas:active{cursor:grabbing}
+#msg{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;padding:16px;text-align:center}
+nav{position:absolute;left:0;right:0;bottom:16px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:0 16px}
+button,select{font-size:16px;font-weight:600;line-height:1;font-family:inherit;min-height:44px;padding:0 16px;border:2px solid var(--ink);border-radius:4px;background:var(--bg);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--or);color:#fff;border-color:#1a100d}
+button:focus-visible,select:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body>
+<canvas id="c" tabindex="0" aria-label="3D character. Drag to rotate, scroll or pinch to zoom."></canvas>
+<div id="msg" role="status">Loading the model…</div>
+<nav aria-label="View">
+<button data-v="0">Front</button><button data-v="35">Three-quarter</button><button data-v="90">Side</button><button data-v="180">Back</button><button data-v="face">Face</button>
+<select id="expr" aria-label="Expression"><option value="">Neutral</option></select>
+<button id="spin" aria-pressed="false">Turntable</button><button id="ink" aria-pressed="true">Ink lines</button><button id="wire" aria-pressed="false">Wireframe</button>
+</nav>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const $=i=>document.getElementById(i), cv=$('c'), msg=$('msg');
+const r=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true}); r.setPixelRatio(Math.min(devicePixelRatio,2));
+const sc=new T.Scene(), cam=new T.PerspectiveCamera(24,1,.05,30), ct=new OrbitControls(cam,cv);
+ct.enableDamping=true; ct.minDistance=.7; ct.maxDistance=9; ct.enablePan=true; ct.autoRotateSpeed=2.2;
+let faceY=1.6, goal=null, U=1;                                  // U = model height / 1.8 m
+const fit=h=>h/2/Math.tan(cam.fov*Math.PI/360)/Math.min(1,cam.aspect/.62);
+function view(v,snap){
+  const face=v==='face', a=(face?22:+v)*Math.PI/180, d=fit(face?.46:2.2)*U, t=new T.Vector3(0,(face?faceY:.77)*U,0);
+  goal={t,p:new T.Vector3(Math.sin(a)*d,t.y+(face?0:.1*U),Math.cos(a)*d)};
+  if(snap||matchMedia('(prefers-reduced-motion:reduce)').matches){ct.target.copy(goal.t);cam.position.copy(goal.p);goal=null}
+}
+const shadow=new T.Mesh(new T.CircleGeometry(.62,48),new T.ShaderMaterial({transparent:true,depthWrite:false,vertexShader:'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 u;void main(){float d=length(u);gl_FragColor=vec4(.05,.04,.05,.42*smoothstep(1.,.15,d));}'}));
+shadow.rotation.x=-Math.PI/2; shadow.scale.y=.6; sc.add(shadow);
+function size(){const w=cv.clientWidth,h=cv.clientHeight;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+size(); view(20,true); new ResizeObserver(size).observe(cv);
+const inks=[], skins=[];
+async function load(){
+  const res=await fetch('character.glb'); if(!res.ok) throw new Error('HTTP '+res.status);
+  const rd=res.body.getReader(), parts=[]; let n=0;
+  for(;;){const {done,value}=await rd.read(); if(done)break; parts.push(value); n+=value.length; msg.textContent='Loading the model… '+(n/1e6).toFixed(1)+' MB'}
+  self.createImageBitmap=undefined; // makes the loader use <img>, which the page's security policy allows for blob: textures
+  const g=await new GLTFLoader().parseAsync(await new Blob(parts).arrayBuffer(),'');
+  g.scene.traverse(o=>{if(!o.isMesh)return; const m=o.material; if(m.map){m.map.anisotropy=r.capabilities.getMaxAnisotropy()} m.side=T.FrontSide; (m.name==='Outline'?inks:skins).push(o)});
+  sc.add(g.scene); const bx=new T.Box3().setFromObject(g.scene); U=(bx.max.y-bx.min.y)/1.8; ct.minDistance=.7*U; ct.maxDistance=9*U; shadow.scale.set(U,.6*U,1);
+  const hd=skins.find(o=>o.material.name==='Face'); if(hd){const b=new T.Box3().setFromObject(hd); faceY=(b.min.y*.45+b.max.y*.55)/U}
+  view(20,true); msg.textContent='';
+  for(const n of await fetch('faces.json').then(r=>r.ok?r.json():[]).catch(()=>[])) $('expr').add(new Option(n[0].toUpperCase()+n.slice(1),n));
+  $('expr').hidden=$('expr').options.length<2;
+}
+load().catch(e=>{msg.textContent='The model could not be loaded. Reload the page to try again.';console.error(e)});
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>view(b.dataset.v));
+const faces={}; let head=null;
+$('expr').onchange=async e=>{ const v=e.target.value; head??=skins.find(o=>o.material.name==='Face'); if(!head)return; faces['']??=head.material.map; view('face');
+  if(!faces[v]){const t=await new T.TextureLoader().loadAsync('face_'+v+'.png'); t.flipY=false; t.colorSpace=T.SRGBColorSpace; t.anisotropy=r.capabilities.getMaxAnisotropy(); faces[v]=t}
+  if($('expr').value===v) head.material.map=faces[v] };
+const tog=(id,f)=>{$(id).onclick=e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);f(on)}};
+tog('spin',on=>ct.autoRotate=on); tog('ink',on=>inks.forEach(o=>o.visible=on)); tog('wire',on=>skins.forEach(o=>o.material.wireframe=on));
+cv.addEventListener('pointerdown',()=>goal=null); cv.addEventListener('wheel',()=>goal=null,{passive:true});
+cv.addEventListener('keydown',e=>{const k={ArrowLeft:-1,ArrowRight:1}[e.key]; if(!k)return; e.preventDefault(); goal=null; cam.position.sub(ct.target).applyAxisAngle(new T.Vector3(0,1,0),k*.15).add(ct.target)});
+let last=0;
+r.setAnimationLoop(now=>{ const f=1-Math.exp(-Math.min((now-last)/1000,1)*7); last=now; if(goal){ // swing round the figure, never through it
+    const s=new T.Spherical().setFromVector3(cam.position.clone().sub(ct.target)), q=new T.Spherical().setFromVector3(goal.p.clone().sub(goal.t));
+    let d=q.theta-s.theta; d=Math.atan2(Math.sin(d),Math.cos(d)); s.theta+=d*f; s.phi+=(q.phi-s.phi)*f; s.radius+=(q.radius-s.radius)*f; ct.target.lerp(goal.t,f);
+    cam.position.setFromSpherical(s).add(ct.target); if(Math.abs(d)<.002&&Math.abs(q.radius-s.radius)<.002&&ct.target.distanceTo(goal.t)<.002)goal=null }
+  ct.update(); r.render(sc,cam) });
+</script></body></html>
